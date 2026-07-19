@@ -1,0 +1,14 @@
+---
+description: Git workflow + branch документация
+alwaysApply: true
+---
+
+# Git workflow + branch документация
+
+## Workflow
+`feature/* → development → test → main(master)`. Feature branches от `development`.
+
+## Задължително ПРЕДИ merge на всеки branch
+1. Създай/обнови `docs/branches/<branch-name>.md` със секции: **Цел**, **Направено**,
+   **Решения**, **Как се тества**.
+2. Добави ред НАЙ-ОТГОРЕ в таблицата на `docs/PROJECT_LOG.md`.

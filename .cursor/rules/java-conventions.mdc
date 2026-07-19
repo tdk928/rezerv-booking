@@ -1,0 +1,25 @@
+---
+description: Java конвенции за rezerv-booking
+globs: **/*.{java,xml,yml,sql}
+alwaysApply: true
+---
+
+# rezerv-booking — Java конвенции
+
+Порт **8083**. Отговорност: свободни слотове, резервации (Redis lock), статуси,
+отзиви. База: PostgreSQL `booking_db` (порт 5433). Redis :6380.
+Пътища през gateway: `/api/bookings/**`; `/internal/**` — service-to-service.
+
+Архитектура: `/Users/teodorkalev/Desktop/rezerv/REZERV.md`.
+
+## Твърди правила
+1. **НЕ създавай ендпойнти, които не са изрично поискани.**
+2. **Records за всичко освен JPA entities**. Lombok САМО за entities
+   (`@Getter @Setter @Builder @NoArgsConstructor(PROTECTED) @AllArgsConstructor(PRIVATE)`).
+3. Java 21+, Spring Boot 3.x, virtual threads, Jakarta, `RestClient`, constructor injection, java.time.
+4. Слоеве: `web` → `service` → `repository` + `domain`. Контролерите връщат само records.
+5. Flyway в `db/migration`; приложена миграция НЕ се редактира.
+6. ErrorResponse: `{ status, code, message, correlationId, timestamp }`.
+7. Context headers от gateway — без повторна JWT валидация.
+8. Всеки branch завършва с unit тестове; `./mvnw -q test` преди commit.
+9. Часова зона: `Europe/Sofia`. Резервация само с роля `CLIENT`.
