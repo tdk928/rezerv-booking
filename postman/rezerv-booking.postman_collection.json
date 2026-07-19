@@ -1,14 +1,14 @@
 {
   "info": {
     "name": "rezerv-booking",
-    "description": "Booking service на REZERV. Директно: {{baseUrl}} = http://localhost:8083. През gateway: http://localhost:8080/api/bookings/** (още няма бизнес ендпойнти в skeleton).",
+    "description": "Booking service. Директно {{baseUrl}}=http://localhost:8083. През gateway: http://localhost:8080/api + /bookings/**",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:8083"
-    }
+    { "key": "baseUrl", "value": "http://localhost:8083" },
+    { "key": "accessToken", "value": "" },
+    { "key": "salonId", "value": "1" },
+    { "key": "serviceId", "value": "1" }
   ],
   "item": [
     {
@@ -18,30 +18,59 @@
           "name": "Health",
           "request": {
             "method": "GET",
-            "header": [],
+            "url": "{{baseUrl}}/actuator/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public slots",
+      "item": [
+        {
+          "name": "List slots",
+          "request": {
+            "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/actuator/health",
+              "raw": "{{baseUrl}}/bookings/public/salons/{{salonId}}/slots?serviceId={{serviceId}}&from=2026-07-19&to=2026-08-19",
               "host": ["{{baseUrl}}"],
-              "path": ["actuator", "health"]
+              "path": ["bookings", "public", "salons", "{{salonId}}", "slots"],
+              "query": [
+                { "key": "serviceId", "value": "{{serviceId}}" },
+                { "key": "from", "value": "2026-07-19" },
+                { "key": "to", "value": "2026-08-19" }
+              ]
             }
-          },
-          "response": [
-            {
-              "name": "200 UP",
-              "originalRequest": {
-                "method": "GET",
-                "url": {
-                  "raw": "{{baseUrl}}/actuator/health",
-                  "host": ["{{baseUrl}}"],
-                  "path": ["actuator", "health"]
-                }
-              },
-              "status": "OK",
-              "code": 200,
-              "header": [{ "key": "Content-Type", "value": "application/json" }],
-              "body": "{\n  \"status\": \"UP\"\n}"
-            }
-          ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Appointments",
+      "item": [
+        {
+          "name": "Create (CLIENT JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"salonId\": 1,\n  \"serviceId\": 1,\n  \"startsAt\": \"2026-07-20T07:00:00Z\",\n  \"clientNote\": null\n}"
+            },
+            "url": "{{baseUrl}}/bookings/appointments"
+          }
+        },
+        {
+          "name": "Mine",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": "{{baseUrl}}/bookings/appointments/mine"
+          }
         }
       ]
     }

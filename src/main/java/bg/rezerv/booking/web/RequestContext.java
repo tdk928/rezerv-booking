@@ -29,11 +29,23 @@ public record RequestContext(Long userId, List<String> roles, Long companyId) {
     }
 
     public static RequestContext requireClient(HttpServletRequest request) {
-        RequestContext ctx = Optional.ofNullable((RequestContext) request.getAttribute(ATTRIBUTE))
+        return requireClientRole(fromAttribute(request));
+    }
+
+    public static RequestContext fromAttribute(HttpServletRequest request) {
+        return Optional.ofNullable((RequestContext) request.getAttribute(ATTRIBUTE))
                 .orElseGet(() -> from(request));
-        if (!ctx.isAuthenticated()) {
+    }
+
+    public static RequestContext requireAuthenticated(RequestContext ctx) {
+        if (ctx == null || !ctx.isAuthenticated()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Изисква се автентикация");
         }
+        return ctx;
+    }
+
+    public static RequestContext requireClientRole(RequestContext ctx) {
+        requireAuthenticated(ctx);
         if (!ctx.hasRole(ROLE_CLIENT)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Само клиент може да запази час");
         }

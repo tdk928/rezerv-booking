@@ -1,0 +1,112 @@
+package bg.rezerv.booking.client;
+
+import bg.rezerv.booking.web.error.ApiException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+
+@Component
+public class BusinessClient {
+
+    private static final Logger log = LoggerFactory.getLogger(BusinessClient.class);
+
+    private final RestClient restClient;
+
+    public BusinessClient(RestClient businessRestClient) {
+        this.restClient = businessRestClient;
+    }
+
+    public AvailabilityContext fetchAvailability(Long salonId, LocalDate from, LocalDate to) {
+        try {
+            AvailabilityContext ctx = restClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path("/internal/salons/{salonId}/availability-context")
+                            .queryParam("from", from)
+                            .queryParam("to", to)
+                            .build(salonId))
+                    .retrieve()
+                    .body(AvailabilityContext.class);
+            if (ctx == null) {
+                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                        "Няма данни от business");
+            }
+            return ctx;
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                throw new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "SALON_NOT_FOUND",
+                        "Салонът не е намерен");
+            }
+            log.error("business availability failed salonId={}", salonId, ex);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        } catch (RestClientException ex) {
+            log.error("business availability failed salonId={}", salonId, ex);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        }
+    }
+
+    public SalonActor fetchActor(Long salonId, Long userId) {
+        try {
+            SalonActor actor = restClient.get()
+                    .uri("/internal/salons/{salonId}/actors/{userId}", salonId, userId)
+                    .retrieve()
+                    .body(SalonActor.class);
+            if (actor == null) {
+                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                        "Няма данни от business");
+            }
+            return actor;
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404) {
+                throw new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "SALON_NOT_FOUND",
+                        "Салонът не е намерен");
+            }
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        } catch (RestClientException ex) {
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        }
+    }
+
+    public record AvailabilityContext(
+            Long salonId,
+            String timezone,
+            List<DayHours> salonWorkingHours,
+            List<ClosureDay> closures,
+            List<StaffAvailability> staff,
+            List<ServiceInfo> services) {
+    }
+
+    public record DayHours(int dayOfWeek, LocalTime openTime, LocalTime closeTime) {
+    }
+
+    public record ClosureDay(LocalDate closedOn, String reason) {
+    }
+
+    public record StaffAvailability(
+            Long id,
+            String displayName,
+            List<Long> serviceIds,
+            List<DayHours> workingHours,
+            List<TimeOffInterval> timeOff) {
+    }
+
+    public record TimeOffInterval(Instant startsAt, Instant endsAt) {
+    }
+
+    public record ServiceInfo(Long id, String name, int durationMin, BigDecimal price, boolean active) {
+    }
+
+    public record SalonActor(Long salonId, Long userId, boolean owner, Long staffMemberId) {
+    }
+}
