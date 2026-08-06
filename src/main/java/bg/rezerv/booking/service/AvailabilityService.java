@@ -11,6 +11,7 @@ import bg.rezerv.booking.service.SlotCalculator.SlotCandidate;
 import bg.rezerv.booking.service.SlotCalculator.TimeRange;
 import bg.rezerv.booking.web.dto.DaySlotsResponse;
 import bg.rezerv.booking.web.dto.SlotResponse;
+import bg.rezerv.booking.web.dto.StaffOptionResponse;
 import bg.rezerv.booking.web.error.ApiException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -75,6 +76,8 @@ public class AvailabilityService {
         Instant rangeStart = rangeFrom.atStartOfDay(BookingHorizon.ZONE).toInstant();
         Instant rangeEnd = rangeTo.plusDays(1).atStartOfDay(BookingHorizon.ZONE).toInstant();
         List<Long> staffIds = staffPool.stream().map(StaffAvailability::id).toList();
+        Map<Long, String> staffNames = staffPool.stream()
+                .collect(Collectors.toMap(StaffAvailability::id, StaffAvailability::displayName));
         Map<Long, List<Appointment>> apptsByStaff = appointmentRepository
                 .findOverlapping(staffIds, AppointmentStatus.BOOKED, rangeStart, rangeEnd).stream()
                 .collect(Collectors.groupingBy(Appointment::getStaffId));
@@ -130,7 +133,10 @@ public class AvailabilityService {
                                 .map(s -> new SlotResponse(
                                         s.startsAt().atZone(BookingHorizon.ZONE).toInstant(),
                                         s.endsAt().atZone(BookingHorizon.ZONE).toInstant(),
-                                        s.staffIds()))
+                                        s.staffIds(),
+                                        s.staffIds().stream()
+                                                .map(id -> new StaffOptionResponse(id, staffNames.get(id)))
+                                                .toList()))
                                 .toList()));
             }
         }

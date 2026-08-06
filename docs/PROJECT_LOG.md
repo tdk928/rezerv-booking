@@ -5,5 +5,6 @@
 
 | № | Branch | Дата | Обобщение |
 |---|--------|------|-----------|
+| 3 | feature/booking-staff-selection | 2026-08-06 | Slots връщат свободни служители с имена; `POST /appointments` изисква точно един `staffId` и вече няма random assignment. |
 | 2 | feature/booking-slots | 2026-07-19 | Публични слотове 30 мин, `POST /appointments` (CLIENT, random staff), Redis lock, complete/no-show/cancel. Чете business `/internal/availability-context`. |
 | 1 | feature/booking-skeleton | 2026-07-19 | Spring Boot 3.5.16 скелет на :8083 — Java 21, JPA+Flyway (`booking_db`), Redis, виртуални threads, appointments/reviews schema (V1), статуси BOOKED→COMPLETED/NO_SHOW/CANCELLED, BookingHorizon (днес…+1 месец), context headers, error формат, Postman, unit + Testcontainers тестове. Още няма публични booking ендпойнти. |

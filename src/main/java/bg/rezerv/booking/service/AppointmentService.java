@@ -18,7 +18,6 @@ import bg.rezerv.booking.web.error.ApiException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +46,10 @@ public class AppointmentService {
     @Transactional
     public AppointmentResponse create(RequestContext ctx, CreateAppointmentRequest request) {
         RequestContext.requireClientRole(ctx);
+        if (request.staffId() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "STAFF_REQUIRED",
+                    "Изберете точно един служител");
+        }
         LocalDate date = LocalDate.ofInstant(request.startsAt(), BookingHorizon.ZONE);
         if (!BookingHorizon.isDateBookable(date, LocalDate.now(BookingHorizon.ZONE))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "DATE_OUT_OF_HORIZON",
@@ -65,16 +68,11 @@ public class AppointmentService {
                 .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "SLOT_UNAVAILABLE",
                         "Часът вече не е свободен"));
 
-        final Long assignedStaffId;
-        if (request.staffId() == null) {
-            List<Long> candidates = slot.staffIds();
-            assignedStaffId = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
-        } else if (!slot.staffIds().contains(request.staffId())) {
+        if (!slot.staffIds().contains(request.staffId())) {
             throw new ApiException(HttpStatus.CONFLICT, "STAFF_UNAVAILABLE",
                     "Избраният служител не е свободен за този час");
-        } else {
-            assignedStaffId = request.staffId();
         }
+        Long assignedStaffId = request.staffId();
 
         AvailabilityContext biz = businessClient.fetchAvailability(request.salonId(), date, date);
         ServiceInfo service = biz.services().stream()
