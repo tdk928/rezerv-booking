@@ -7,7 +7,7 @@ import java.time.Instant;
 public record CreateAppointmentRequest(
         @NotNull Long salonId,
         @NotNull Long serviceId,
-        Long staffId,
+        @NotNull Long staffId,
         @NotNull Instant startsAt,
         @Size(max = 1000) String clientNote) {
 }
