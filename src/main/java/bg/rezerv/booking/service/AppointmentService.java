@@ -39,12 +39,16 @@ public class AppointmentService {
     @Transactional
     public AppointmentResponse create(RequestContext ctx, CreateAppointmentRequest request) {
         RequestContext.requireClientRole(ctx);
+        log.info("Booking started userId={} salonId={} serviceId={} staffId={} startsAt={}",
+                ctx.userId(), request.salonId(), request.serviceId(), request.staffId(), request.startsAt());
         requireStaff(request);
+        log.info("Booking staff accepted staffId={}", request.staffId());
         LocalDate date = requireBookableStart(request.startsAt());
+        log.info("Booking date accepted date={}", date);
         requireOfferedSlot(request, date);
+        log.info("Booking offered slot startsAt={}", request.startsAt());
         ServiceInfo service = requireActiveService(request, date);
-        log.info("Booking salonId={} serviceId={} staffId={} startsAt={}",
-                request.salonId(), request.serviceId(), request.staffId(), request.startsAt());
+        log.info("Booking service id={} durationMin={}", service.id(), service.durationMin());
         return saveUnderLock(ctx, request, date, service);
     }
 
@@ -101,15 +105,18 @@ public class AppointmentService {
                                               ServiceInfo service) {
         Long staffId = request.staffId();
         try (AutoCloseable ignored = slotLockService.lock(staffId, request.startsAt())) {
+            log.info("Booking lock held staffId={} startsAt={}", staffId, request.startsAt());
             boolean stillFree = availabilityService.listSlots(
                             request.salonId(), request.serviceId(), date, date, staffId).stream()
                     .flatMap(day -> day.slots().stream())
                     .anyMatch(slot -> slot.startsAt().equals(request.startsAt())
                             && slot.staffIds().contains(staffId));
+            log.info("Booking rechecked slot staffId={} stillFree={}", staffId, stillFree);
             if (!stillFree) {
                 throw new ApiException(HttpStatus.CONFLICT, "SLOT_UNAVAILABLE",
                         "Часът вече не е свободен");
             }
+            log.info("Booking slot still free staffId={} startsAt={}", staffId, request.startsAt());
             return saveBooked(ctx, request, service, staffId);
         } catch (ApiException ex) {
             throw ex;

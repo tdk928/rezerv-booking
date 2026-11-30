@@ -50,6 +50,8 @@ public class AvailabilityService {
         }
 
         AvailabilityContext ctx = businessClient.fetchAvailability(salonId, range.from(), range.to());
+        log.info("Availability context salonId={} hours={} closures={} staff={} services={}",
+                salonId, ctx.salonWorkingHours().size(), ctx.closures().size(), ctx.staff().size(), ctx.services().size());
         ServiceInfo service = requireActiveService(ctx, serviceId);
         List<StaffAvailability> staffPool = staffFor(ctx, serviceId, staffId);
         if (staffPool.isEmpty()) {
@@ -60,6 +62,8 @@ public class AvailabilityService {
                 salonId, serviceId, range.from(), range.to(), staffPool.size());
 
         Map<Long, List<Appointment>> booked = bookedByStaff(staffPool, range);
+        log.info("Booked appointments salonId={} staff={} withBookings={}",
+                salonId, staffPool.size(), booked.size());
         List<DaySlotsResponse> days = slotsByDay(ctx, service, staffPool, booked, range, today);
         int slotCount = days.stream().mapToInt(day -> day.slots().size()).sum();
         log.info("Slots salonId={} serviceId={} days={} slots={}", salonId, serviceId, days.size(), slotCount);
