@@ -4,6 +4,7 @@ import bg.rezerv.booking.service.AvailabilityService;
 import bg.rezerv.booking.web.dto.DaySlotsResponse;
 import java.time.LocalDate;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,13 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/bookings/public")
+@RequiredArgsConstructor
 public class PublicSlotController {
 
     private final AvailabilityService availabilityService;
-
-    public PublicSlotController(AvailabilityService availabilityService) {
-        this.availabilityService = availabilityService;
-    }
 
     @GetMapping("/salons/{salonId}/slots")
     public List<DaySlotsResponse> slots(
