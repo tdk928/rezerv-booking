@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -118,6 +119,34 @@ class ScheduleServiceTest {
     }
 
     @Test
+    void salonLabelsAndClientNamesLoadAtTheSameTime() {
+        Instant now = Instant.now();
+        when(businessClient.fetchScheduleScope(9L)).thenReturn(new ScheduleScope(List.of(), List.of()));
+        when(appointmentRepository.findByClientUserIdOrderByStartsAtDesc(9L)).thenReturn(List.of(
+                appointment(1L, 3L, 11L, 7L, 9L, now.plus(1, ChronoUnit.DAYS),
+                        now.plus(1, ChronoUnit.DAYS).plus(30, ChronoUnit.MINUTES))));
+        AtomicInteger inFlight = new AtomicInteger();
+        AtomicInteger maxInFlight = new AtomicInteger();
+        when(businessClient.fetchScheduleLabels(any(), any(), any())).thenAnswer(invocation -> {
+            hold(inFlight, maxInFlight);
+            return new ScheduleLabels(
+                    List.of(new SalonLabel(3L, "Barber Bros", "София")),
+                    List.of(new NamedLabel(7L, "Фейд")),
+                    List.of(new NamedLabel(11L, "Георги")));
+        });
+        when(casClient.lookupUsers(any())).thenAnswer(invocation -> {
+            hold(inFlight, maxInFlight);
+            return List.of(new CasClient.UserSummary(9L, "a@b.c", "Иван", "Иванов"));
+        });
+
+        ScheduleResponse schedule = service.schedule(new RequestContext(9L, List.of("CLIENT"), null));
+
+        assertThat(maxInFlight.get()).isEqualTo(2);
+        assertThat(schedule.salons().getFirst().upcoming().getFirst().serviceName()).isEqualTo("Фейд");
+        assertThat(schedule.salons().getFirst().upcoming().getFirst().clientName()).isEqualTo("Иван Иванов");
+    }
+
+    @Test
     void userWithoutAScheduleRoleIsForbidden() {
         when(businessClient.fetchScheduleScope(4L)).thenReturn(new ScheduleScope(List.of(), List.of()));
 
@@ -125,6 +154,18 @@ class ScheduleServiceTest {
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException) ex).code())
                 .isEqualTo("FORBIDDEN");
+    }
+
+    private static void hold(AtomicInteger inFlight, AtomicInteger maxInFlight) {
+        int now = inFlight.incrementAndGet();
+        maxInFlight.accumulateAndGet(now, Math::max);
+        try {
+            Thread.sleep(80);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } finally {
+            inFlight.decrementAndGet();
+        }
     }
 
     private static Appointment appointment(Long id, Long salonId, Long staffId, Long serviceId, Long clientId,
