@@ -12,7 +12,6 @@ import bg.rezerv.booking.repository.AppointmentStatusHistoryRepository;
 import bg.rezerv.booking.web.RequestContext;
 import bg.rezerv.booking.web.dto.AppointmentResponse;
 import bg.rezerv.booking.web.dto.CreateAppointmentRequest;
-import bg.rezerv.booking.web.dto.DaySlotsResponse;
 import bg.rezerv.booking.web.dto.SlotResponse;
 import bg.rezerv.booking.web.error.ApiException;
 import java.time.Instant;
@@ -40,83 +39,113 @@ public class AppointmentService {
     @Transactional
     public AppointmentResponse create(RequestContext ctx, CreateAppointmentRequest request) {
         RequestContext.requireClientRole(ctx);
+        requireStaff(request);
+        LocalDate date = requireBookableStart(request.startsAt());
+        requireOfferedSlot(request, date);
+        ServiceInfo service = requireActiveService(request, date);
+        log.info("Booking salonId={} serviceId={} staffId={} startsAt={}",
+                request.salonId(), request.serviceId(), request.staffId(), request.startsAt());
+        return saveUnderLock(ctx, request, date, service);
+    }
+
+    private static void requireStaff(CreateAppointmentRequest request) {
         if (request.staffId() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "STAFF_REQUIRED",
                     "Изберете точно един служител");
         }
-        LocalDate date = LocalDate.ofInstant(request.startsAt(), BookingHorizon.ZONE);
+    }
+
+    /** Датата трябва да е до месец напред и часът да не е минал. */
+    private static LocalDate requireBookableStart(Instant startsAt) {
+        LocalDate date = LocalDate.ofInstant(startsAt, BookingHorizon.ZONE);
         if (!BookingHorizon.isDateBookable(date, LocalDate.now(BookingHorizon.ZONE))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "DATE_OUT_OF_HORIZON",
                     "Можете да запазвате само до 1 месец напред");
         }
-        if (!request.startsAt().isAfter(Instant.now())) {
+        if (!startsAt.isAfter(Instant.now())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "SLOT_IN_PAST", "Часът е в миналото");
         }
+        return date;
+    }
 
-        List<DaySlotsResponse> days = availabilityService.listSlots(
-                request.salonId(), request.serviceId(), date, date, request.staffId());
-        SlotResponse slot = days.stream()
-                .flatMap(d -> d.slots().stream())
-                .filter(s -> s.startsAt().equals(request.startsAt()))
+    private void requireOfferedSlot(CreateAppointmentRequest request, LocalDate date) {
+        SlotResponse slot = availabilityService.listSlots(
+                        request.salonId(), request.serviceId(), date, date, request.staffId()).stream()
+                .flatMap(day -> day.slots().stream())
+                .filter(candidate -> candidate.startsAt().equals(request.startsAt()))
                 .findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "SLOT_UNAVAILABLE",
                         "Часът вече не е свободен"));
-
         if (!slot.staffIds().contains(request.staffId())) {
             throw new ApiException(HttpStatus.CONFLICT, "STAFF_UNAVAILABLE",
                     "Избраният служител не е свободен за този час");
         }
-        Long assignedStaffId = request.staffId();
+    }
 
-        AvailabilityContext biz = businessClient.fetchAvailability(request.salonId(), date, date);
-        ServiceInfo service = biz.services().stream()
-                .filter(s -> s.id().equals(request.serviceId()) && s.active())
+    private ServiceInfo requireActiveService(CreateAppointmentRequest request, LocalDate date) {
+        AvailabilityContext context = businessClient.fetchAvailability(request.salonId(), date, date);
+        return context.services().stream()
+                .filter(service -> service.id().equals(request.serviceId()) && service.active())
                 .findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "SERVICE_NOT_FOUND",
                         "Услугата не е намерена"));
+    }
 
-        Instant endsAt = request.startsAt().plusSeconds(service.durationMin() * 60L);
-
-        try (AutoCloseable ignored = slotLockService.lock(assignedStaffId, request.startsAt())) {
-            // re-check after lock
+    /**
+     * Lock-ът спира втория клиент за същия слот.
+     * След него слотът се проверява пак, защото първата проверка е била преди lock-а.
+     */
+    private AppointmentResponse saveUnderLock(RequestContext ctx,
+                                              CreateAppointmentRequest request,
+                                              LocalDate date,
+                                              ServiceInfo service) {
+        Long staffId = request.staffId();
+        try (AutoCloseable ignored = slotLockService.lock(staffId, request.startsAt())) {
             boolean stillFree = availabilityService.listSlots(
-                            request.salonId(), request.serviceId(), date, date, assignedStaffId).stream()
-                    .flatMap(d -> d.slots().stream())
-                    .anyMatch(s -> s.startsAt().equals(request.startsAt())
-                            && s.staffIds().contains(assignedStaffId));
+                            request.salonId(), request.serviceId(), date, date, staffId).stream()
+                    .flatMap(day -> day.slots().stream())
+                    .anyMatch(slot -> slot.startsAt().equals(request.startsAt())
+                            && slot.staffIds().contains(staffId));
             if (!stillFree) {
                 throw new ApiException(HttpStatus.CONFLICT, "SLOT_UNAVAILABLE",
                         "Часът вече не е свободен");
             }
-
-            Appointment appointment = appointmentRepository.save(Appointment.builder()
-                    .salonId(request.salonId())
-                    .staffId(assignedStaffId)
-                    .serviceId(request.serviceId())
-                    .clientUserId(ctx.userId())
-                    .startsAt(request.startsAt())
-                    .endsAt(endsAt)
-                    .status(AppointmentStatus.BOOKED)
-                    .priceSnapshot(service.price())
-                    .clientNote(request.clientNote())
-                    .createdAt(Instant.now())
-                    .build());
-            historyRepository.save(AppointmentStatusHistory.builder()
-                    .appointmentId(appointment.getId())
-                    .oldStatus(null)
-                    .newStatus(AppointmentStatus.BOOKED)
-                    .changedBy(ctx.userId())
-                    .changedAt(Instant.now())
-                    .build());
-            log.info("Booked appointment id={} salonId={} staffId={} clientUserId={}",
-                    appointment.getId(), request.salonId(), assignedStaffId, ctx.userId());
-            return AppointmentResponse.from(appointment);
+            return saveBooked(ctx, request, service, staffId);
         } catch (ApiException ex) {
             throw ex;
         } catch (Exception ex) {
-            log.error("Booking failed salonId={} staffId={}", request.salonId(), assignedStaffId, ex);
+            log.error("Booking failed salonId={} staffId={}", request.salonId(), staffId, ex);
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Вътрешна грешка");
         }
+    }
+
+    private AppointmentResponse saveBooked(RequestContext ctx,
+                                           CreateAppointmentRequest request,
+                                           ServiceInfo service,
+                                           Long staffId) {
+        Instant endsAt = request.startsAt().plusSeconds(service.durationMin() * 60L);
+        Appointment appointment = appointmentRepository.save(Appointment.builder()
+                .salonId(request.salonId())
+                .staffId(staffId)
+                .serviceId(request.serviceId())
+                .clientUserId(ctx.userId())
+                .startsAt(request.startsAt())
+                .endsAt(endsAt)
+                .status(AppointmentStatus.BOOKED)
+                .priceSnapshot(service.price())
+                .clientNote(request.clientNote())
+                .createdAt(Instant.now())
+                .build());
+        historyRepository.save(AppointmentStatusHistory.builder()
+                .appointmentId(appointment.getId())
+                .oldStatus(null)
+                .newStatus(AppointmentStatus.BOOKED)
+                .changedBy(ctx.userId())
+                .changedAt(Instant.now())
+                .build());
+        log.info("Booked appointment id={} salonId={} staffId={} clientUserId={}",
+                appointment.getId(), request.salonId(), staffId, ctx.userId());
+        return AppointmentResponse.from(appointment);
     }
 
     /** Резервациите на текущия клиент, най-новите първи. */
