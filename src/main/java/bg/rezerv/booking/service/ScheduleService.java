@@ -164,24 +164,19 @@ public class ScheduleService {
             users = await(usersFuture);
         }
         log.info("Loaded schedule catalog salons={} clients={}", labels.salons().size(), users.size());
+        return catalogFrom(labels, users);
+    }
+
+    /** Празно име на клиент не влиза в картата и графикът остава с „Клиент“. */
+    private static Catalog catalogFrom(ScheduleLabels labels, List<CasClient.UserSummary> users) {
         Map<Long, SalonLabel> salons = new HashMap<>();
         for (SalonLabel salon : labels.salons()) {
             if (salon.id() != null) {
                 salons.put(salon.id(), salon);
             }
         }
-        Map<Long, String> services = new HashMap<>();
-        for (NamedLabel service : labels.services()) {
-            if (service.id() != null && service.name() != null) {
-                services.put(service.id(), service.name());
-            }
-        }
-        Map<Long, String> staff = new HashMap<>();
-        for (NamedLabel member : labels.staff()) {
-            if (member.id() != null && member.name() != null) {
-                staff.put(member.id(), member.name());
-            }
-        }
+        Map<Long, String> services = namesById(labels.services());
+        Map<Long, String> staff = namesById(labels.staff());
         Map<Long, String> clients = new HashMap<>();
         for (CasClient.UserSummary user : users) {
             if (user.id() == null) {
@@ -194,6 +189,16 @@ public class ScheduleService {
             }
         }
         return new Catalog(salons, services, staff, clients);
+    }
+
+    private static Map<Long, String> namesById(List<NamedLabel> labels) {
+        Map<Long, String> names = new HashMap<>();
+        for (NamedLabel label : labels) {
+            if (label.id() != null && label.name() != null) {
+                names.put(label.id(), label.name());
+            }
+        }
+        return names;
     }
 
     private static <T> T await(Future<T> future) {

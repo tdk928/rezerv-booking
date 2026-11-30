@@ -24,6 +24,10 @@ rezerv:
     base-url: ${CAS_URI:http://localhost:8081}
   timezone: Europe/Sofia
 
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
 server:
   port: 8083
 
