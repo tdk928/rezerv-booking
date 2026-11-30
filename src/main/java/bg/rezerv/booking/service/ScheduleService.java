@@ -55,7 +55,10 @@ public class ScheduleService {
     @Transactional(readOnly = true)
     public ScheduleResponse schedule(RequestContext ctx) {
         RequestContext.requireAuthenticated(ctx);
+        log.info("Schedule userId={}", ctx.userId());
         ScheduleScope scope = businessClient.fetchScheduleScope(ctx.userId());
+        log.info("Schedule scope userId={} owned={} staff={}",
+                ctx.userId(), scope.ownedSalons().size(), scope.staffMemberships().size());
         Instant now = Instant.now();
         if (ctx.hasRole(ROLE_OWNER) && !scope.ownedSalons().isEmpty()) {
             ScheduleResponse response = ownerSchedule(scope, now);
@@ -78,6 +81,7 @@ public class ScheduleService {
     private ScheduleResponse ownerSchedule(ScheduleScope scope, Instant now) {
         List<Long> salonIds = scope.ownedSalons().stream().map(SalonScope::id).toList();
         List<Appointment> appointments = appointmentRepository.findBySalonIdInOrderByStartsAtAsc(salonIds);
+        log.info("Owner appointments salons={} count={}", salonIds.size(), appointments.size());
         Catalog catalog = loadCatalog(appointments);
         Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
         List<SalonScheduleResponse> salons = new ArrayList<>();
@@ -97,6 +101,7 @@ public class ScheduleService {
     private ScheduleResponse staffSchedule(ScheduleScope scope, Instant now) {
         List<Long> staffIds = scope.staffMemberships().stream().map(StaffScope::staffId).distinct().toList();
         List<Appointment> appointments = appointmentRepository.findByStaffIdInOrderByStartsAtAsc(staffIds);
+        log.info("Staff appointments staff={} count={}", staffIds.size(), appointments.size());
         Catalog catalog = loadCatalog(appointments);
         Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
         Map<Long, StaffScope> salonOrder = new LinkedHashMap<>();
@@ -119,6 +124,7 @@ public class ScheduleService {
 
     private ScheduleResponse clientSchedule(Long userId, Instant now) {
         List<Appointment> appointments = appointmentRepository.findByClientUserIdOrderByStartsAtDesc(userId);
+        log.info("Client appointments userId={} count={}", userId, appointments.size());
         if (appointments.isEmpty()) {
             return new ScheduleResponse(ScheduleView.CLIENT, List.of());
         }
@@ -144,6 +150,7 @@ public class ScheduleService {
     /** Имената идват от business и CAS едновременно. Двете викания не зависят едно от друго. */
     private Catalog loadCatalog(List<Appointment> appointments) {
         if (appointments.isEmpty()) {
+            log.info("Schedule catalog skipped: no appointments");
             return Catalog.empty();
         }
         List<Long> salonIds = appointments.stream().map(Appointment::getSalonId).distinct().toList();
@@ -154,16 +161,22 @@ public class ScheduleService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
+        log.info("Schedule catalog ids salons={} services={} staff={} clients={}",
+                salonIds.size(), serviceIds.size(), staffIds.size(), clientIds.size());
         ScheduleLabels labels;
         List<CasClient.UserSummary> users;
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<ScheduleLabels> labelsFuture = executor.submit(
                     () -> businessClient.fetchScheduleLabels(salonIds, serviceIds, staffIds));
             Future<List<CasClient.UserSummary>> usersFuture = executor.submit(() -> casClient.lookupUsers(clientIds));
+            log.info("Schedule catalog waiting for business labels");
             labels = await(labelsFuture);
+            log.info("Schedule catalog labels salons={} services={} staff={}",
+                    labels.salons().size(), labels.services().size(), labels.staff().size());
+            log.info("Schedule catalog waiting for CAS clients");
             users = await(usersFuture);
+            log.info("Schedule catalog clients={}", users.size());
         }
-        log.info("Loaded schedule catalog salons={} clients={}", labels.salons().size(), users.size());
         return catalogFrom(labels, users);
     }
 
