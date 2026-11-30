@@ -19,6 +19,7 @@ import bg.rezerv.booking.client.CasClient;
 import bg.rezerv.booking.domain.Appointment;
 import bg.rezerv.booking.domain.AppointmentStatus;
 import bg.rezerv.booking.repository.AppointmentRepository;
+import bg.rezerv.booking.repository.ReviewRepository;
 import bg.rezerv.booking.web.RequestContext;
 import bg.rezerv.booking.web.dto.ScheduleResponse;
 import bg.rezerv.booking.web.dto.ScheduleResponse.ScheduleView;
@@ -40,6 +41,7 @@ class ScheduleServiceTest {
     @Mock private BusinessClient businessClient;
     @Mock private CasClient casClient;
     @Mock private AppointmentRepository appointmentRepository;
+    @Mock private ReviewRepository reviewRepository;
 
     @InjectMocks
     private ScheduleService service;
@@ -91,7 +93,8 @@ class ScheduleServiceTest {
         assertThat(schedule.salons().getFirst().upcoming()).extracting(item -> item.clientName())
                 .containsExactly("Петя Петрова");
         verify(appointmentRepository).findByStaffIdInOrderByStartsAtAsc(eq(List.of(11L)));
-        verify(appointmentRepository, never()).findByClientUserIdOrderByStartsAtDesc(any());
+        verify(appointmentRepository).findByClientUserIdOrderByStartsAtDesc(8L);
+        assertThat(schedule.visits()).isEmpty();
     }
 
     @Test

@@ -99,6 +99,40 @@ public class BusinessClient {
         }
     }
 
+    public boolean isColleague(Long salonId, Long userId) {
+        try {
+            ColleagueResponse response = restClient.get()
+                    .uri("/internal/salons/{salonId}/colleagues/{userId}", salonId, userId)
+                    .retrieve()
+                    .body(ColleagueResponse.class);
+            if (response == null) {
+                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                        "Няма данни от business");
+            }
+            log.info("Colleague salonId={} userId={} colleague={}", salonId, userId, response.colleague());
+            return response.colleague();
+        } catch (RestClientException ex) {
+            log.error("business colleague check failed salonId={} userId={}", salonId, userId, ex);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        }
+    }
+
+    public void addRating(Long salonId, int rating) {
+        try {
+            restClient.post()
+                    .uri("/internal/salons/{salonId}/ratings", salonId)
+                    .body(new SalonRatingRequest(rating))
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Salon rating sent salonId={} rating={}", salonId, rating);
+        } catch (RestClientException ex) {
+            log.error("business rating update failed salonId={}", salonId, ex);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        }
+    }
+
     public SalonActor fetchActor(Long salonId, Long userId) {
         try {
             SalonActor actor = restClient.get()
@@ -153,6 +187,12 @@ public class BusinessClient {
     }
 
     public record SalonActor(Long salonId, Long userId, boolean owner, Long staffMemberId) {
+    }
+
+    public record ColleagueResponse(boolean colleague) {
+    }
+
+    private record SalonRatingRequest(int rating) {
     }
 
     public record ScheduleScope(List<SalonScope> ownedSalons, List<StaffScope> staffMemberships) {

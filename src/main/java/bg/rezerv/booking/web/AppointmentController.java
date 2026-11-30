@@ -1,9 +1,12 @@
 package bg.rezerv.booking.web;
 
 import bg.rezerv.booking.service.AppointmentService;
+import bg.rezerv.booking.service.ReviewService;
 import bg.rezerv.booking.service.ScheduleService;
 import bg.rezerv.booking.web.dto.AppointmentResponse;
 import bg.rezerv.booking.web.dto.CreateAppointmentRequest;
+import bg.rezerv.booking.web.dto.CreateReviewRequest;
+import bg.rezerv.booking.web.dto.ReviewResponse;
 import bg.rezerv.booking.web.dto.ScheduleResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -29,6 +32,7 @@ public class AppointmentController {
 
     private final AppointmentService appointmentService;
     private final ScheduleService scheduleService;
+    private final ReviewService reviewService;
 
     @Operation(summary = "График", description = "Предстоящи и минали часове според ролята. Собственик с няколко обекта ги получава разделени.")
     @GetMapping("/schedule")
@@ -59,6 +63,14 @@ public class AppointmentController {
     @PostMapping("/appointments/{id}/no-show")
     public AppointmentResponse noShow(HttpServletRequest request, @PathVariable Long id) {
         return appointmentService.noShow(RequestContext.fromAttribute(request), id);
+    }
+
+    @Operation(summary = "Оставя оценка", description = "Само клиентът на приключен час, веднъж, без редакция. Колега от същата фирма не може.")
+    @PostMapping("/appointments/{id}/review")
+    public ReviewResponse review(HttpServletRequest request,
+                                 @PathVariable Long id,
+                                 @Valid @RequestBody CreateReviewRequest body) {
+        return reviewService.createSafely(RequestContext.fromAttribute(request), id, body);
     }
 
     @Operation(summary = "Отказва часа", description = "Клиентът, собственикът или служител на обекта.")
