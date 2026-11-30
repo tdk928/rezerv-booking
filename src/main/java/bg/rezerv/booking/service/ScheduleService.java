@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * часовете на които е назначен, собственик — всички часове в неговите обекти.
  */
 @Service
+@RequiredArgsConstructor
 public class ScheduleService {
 
     private static final String ROLE_OWNER = "BUSINESS_OWNER";
@@ -42,14 +44,6 @@ public class ScheduleService {
     private final BusinessClient businessClient;
     private final CasClient casClient;
     private final AppointmentRepository appointmentRepository;
-
-    public ScheduleService(BusinessClient businessClient,
-                           CasClient casClient,
-                           AppointmentRepository appointmentRepository) {
-        this.businessClient = businessClient;
-        this.casClient = casClient;
-        this.appointmentRepository = appointmentRepository;
-    }
 
     @Transactional(readOnly = true)
     public ScheduleResponse schedule(RequestContext ctx) {

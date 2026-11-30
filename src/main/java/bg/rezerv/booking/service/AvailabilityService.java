@@ -23,20 +23,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class AvailabilityService {
 
     private final BusinessClient businessClient;
     private final AppointmentRepository appointmentRepository;
-
-    public AvailabilityService(BusinessClient businessClient, AppointmentRepository appointmentRepository) {
-        this.businessClient = businessClient;
-        this.appointmentRepository = appointmentRepository;
-    }
 
     @Transactional(readOnly = true)
     public List<DaySlotsResponse> listSlots(Long salonId, Long serviceId, LocalDate from, LocalDate to, Long staffId) {

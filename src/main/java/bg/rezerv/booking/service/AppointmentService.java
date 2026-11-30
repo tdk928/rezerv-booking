@@ -18,11 +18,13 @@ import bg.rezerv.booking.web.error.ApiException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class AppointmentService {
 
     private final AvailabilityService availabilityService;
@@ -30,18 +32,6 @@ public class AppointmentService {
     private final AppointmentRepository appointmentRepository;
     private final AppointmentStatusHistoryRepository historyRepository;
     private final SlotLockService slotLockService;
-
-    public AppointmentService(AvailabilityService availabilityService,
-                              BusinessClient businessClient,
-                              AppointmentRepository appointmentRepository,
-                              AppointmentStatusHistoryRepository historyRepository,
-                              SlotLockService slotLockService) {
-        this.availabilityService = availabilityService;
-        this.businessClient = businessClient;
-        this.appointmentRepository = appointmentRepository;
-        this.historyRepository = historyRepository;
-        this.slotLockService = slotLockService;
-    }
 
     @Transactional
     public AppointmentResponse create(RequestContext ctx, CreateAppointmentRequest request) {
