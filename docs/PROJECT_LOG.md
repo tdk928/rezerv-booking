@@ -5,6 +5,8 @@
 
 | № | Branch | Дата | Обобщение |
 |---|--------|------|-----------|
+| 6 | feature/modern-junit-suite | 2026-11-30 | Interview примери за правилата и integration на запазване на час: ред в PostgreSQL, Redis lock, 409 при повторен слот, график по роля. |
+| 5 | feature/characterization-contracts | 2026-11-30 | HTTP characterization на слотове (4 слота, 07:00Z) и график (CLIENT празен, 401 без header). |
 | 4 | feature/appointment-schedule | 2026-11-30 | `GET /bookings/schedule`: предстоящи и минали часове за клиент (само неговите), служител (само неговите клиенти) и собственик (всички в обектите му, по обект). |
 | 3 | feature/booking-staff-selection | 2026-08-06 | Slots връщат свободни служители с имена; `POST /appointments` изисква точно един `staffId` и вече няма random assignment. |
 | 2 | feature/booking-slots | 2026-07-19 | Публични слотове 30 мин, `POST /appointments` (CLIENT, random staff), Redis lock, complete/no-show/cancel. Чете business `/internal/availability-context`. |
