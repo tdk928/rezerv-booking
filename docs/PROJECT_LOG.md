@@ -5,6 +5,7 @@
 
 | № | Branch | Дата | Обобщение |
 |---|--------|------|-----------|
+| 9 | feature/service-logs | 2026-11-30 | Логове за запазване, слотове, график и всяка заявка. |
 | 8 | feature/schedule-parallel-lookups | 2026-11-30 | Графикът взима етикетите от business и имената от CAS на два virtual thread-а. |
 | 7 | feature/required-args-constructor | 2026-11-30 | `@RequiredArgsConstructor` за сървизите и контролерите. Двата RestClient клиента остават ръчни. |
 | 6 | feature/modern-junit-suite | 2026-11-30 | Interview примери за правилата и integration на запазване на час: ред в PostgreSQL, Redis lock, 409 при повторен слот, график по роля. |

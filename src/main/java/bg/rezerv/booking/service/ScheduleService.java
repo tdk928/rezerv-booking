@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  * График според ролята: клиент вижда само своите резервации, служител — само
  * часовете на които е назначен, собственик — всички часове в неговите обекти.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ScheduleService {
@@ -49,19 +51,26 @@ public class ScheduleService {
     private final CasClient casClient;
     private final AppointmentRepository appointmentRepository;
 
+    /** График според първата подходяща роля: собственик, после служител, после клиент. */
     @Transactional(readOnly = true)
     public ScheduleResponse schedule(RequestContext ctx) {
         RequestContext.requireAuthenticated(ctx);
         ScheduleScope scope = businessClient.fetchScheduleScope(ctx.userId());
         Instant now = Instant.now();
         if (ctx.hasRole(ROLE_OWNER) && !scope.ownedSalons().isEmpty()) {
-            return ownerSchedule(scope, now);
+            ScheduleResponse response = ownerSchedule(scope, now);
+            log.info("Owner schedule userId={} salons={}", ctx.userId(), response.salons().size());
+            return response;
         }
         if (ctx.hasRole(ROLE_STAFF) && !scope.staffMemberships().isEmpty()) {
-            return staffSchedule(scope, now);
+            ScheduleResponse response = staffSchedule(scope, now);
+            log.info("Staff schedule userId={} salons={}", ctx.userId(), response.salons().size());
+            return response;
         }
         if (ctx.hasRole(ROLE_CLIENT)) {
-            return clientSchedule(ctx.userId(), now);
+            ScheduleResponse response = clientSchedule(ctx.userId(), now);
+            log.info("Client schedule userId={} salons={}", ctx.userId(), response.salons().size());
+            return response;
         }
         throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Нямате достъп до часове");
     }
@@ -132,6 +141,7 @@ public class ScheduleService {
         return new ScheduleResponse(ScheduleView.CLIENT, salons);
     }
 
+    /** Имената идват от business и CAS едновременно. Двете викания не зависят едно от друго. */
     private Catalog loadCatalog(List<Appointment> appointments) {
         if (appointments.isEmpty()) {
             return Catalog.empty();
@@ -153,6 +163,7 @@ public class ScheduleService {
             labels = await(labelsFuture);
             users = await(usersFuture);
         }
+        log.info("Loaded schedule catalog salons={} clients={}", labels.salons().size(), users.size());
         Map<Long, SalonLabel> salons = new HashMap<>();
         for (SalonLabel salon : labels.salons()) {
             if (salon.id() != null) {

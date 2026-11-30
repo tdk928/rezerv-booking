@@ -35,4 +35,4 @@ management:
 
 logging:
   pattern:
-    level: "%5p [${spring.application.name}]"
+    level: "%5p [${spring.application.name},%X{correlationId:-},%X{userId:-}]"

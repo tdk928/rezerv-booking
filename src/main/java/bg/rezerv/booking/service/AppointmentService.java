@@ -19,10 +19,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Запазване и смяна на статус. Слотът се проверява два пъти: преди и след Redis lock-а. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AppointmentService {
@@ -33,6 +36,7 @@ public class AppointmentService {
     private final AppointmentStatusHistoryRepository historyRepository;
     private final SlotLockService slotLockService;
 
+    /** Клиент запазва един свободен слот при избран служител. */
     @Transactional
     public AppointmentResponse create(RequestContext ctx, CreateAppointmentRequest request) {
         RequestContext.requireClientRole(ctx);
@@ -104,32 +108,42 @@ public class AppointmentService {
                     .changedBy(ctx.userId())
                     .changedAt(Instant.now())
                     .build());
+            log.info("Booked appointment id={} salonId={} staffId={} clientUserId={}",
+                    appointment.getId(), request.salonId(), assignedStaffId, ctx.userId());
             return AppointmentResponse.from(appointment);
         } catch (ApiException ex) {
             throw ex;
         } catch (Exception ex) {
+            log.error("Booking failed salonId={} staffId={}", request.salonId(), assignedStaffId, ex);
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Вътрешна грешка");
         }
     }
 
+    /** Резервациите на текущия клиент, най-новите първи. */
     @Transactional(readOnly = true)
     public List<AppointmentResponse> myAppointments(RequestContext ctx) {
         RequestContext.requireClientRole(ctx);
-        return appointmentRepository.findByClientUserIdOrderByStartsAtDesc(ctx.userId()).stream()
+        List<AppointmentResponse> appointments = appointmentRepository
+                .findByClientUserIdOrderByStartsAtDesc(ctx.userId()).stream()
                 .map(AppointmentResponse::from)
                 .toList();
+        log.info("Listed {} appointments for client userId={}", appointments.size(), ctx.userId());
+        return appointments;
     }
 
+    /** Собственик или служител маркира часа като приключен. */
     @Transactional
     public AppointmentResponse complete(RequestContext ctx, Long appointmentId) {
         return transitionBySalonActor(ctx, appointmentId, AppointmentStatus.COMPLETED);
     }
 
+    /** Собственик или служител маркира, че клиентът не е дошъл. */
     @Transactional
     public AppointmentResponse noShow(RequestContext ctx, Long appointmentId) {
         return transitionBySalonActor(ctx, appointmentId, AppointmentStatus.NO_SHOW);
     }
 
+    /** Клиентът, собственикът или служител на обекта може да откаже часа. */
     @Transactional
     public AppointmentResponse cancel(RequestContext ctx, Long appointmentId) {
         Appointment appointment = appointmentRepository.findById(appointmentId)
@@ -172,6 +186,7 @@ public class AppointmentService {
                 .changedBy(changedBy)
                 .changedAt(Instant.now())
                 .build());
+        log.info("Appointment id={} {} -> {} by userId={}", appointment.getId(), old, to, changedBy);
         return AppointmentResponse.from(appointment);
     }
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Публични свободни часове. Gateway ги пуска без JWT. */
 @RestController
 @RequestMapping("/bookings/public")
 @RequiredArgsConstructor
