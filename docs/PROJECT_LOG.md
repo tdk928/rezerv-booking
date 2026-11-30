@@ -5,6 +5,7 @@
 
 | № | Branch | Дата | Обобщение |
 |---|--------|------|-----------|
+| 11 | feature/separate-swagger-ui | 2026-11-30 | Swagger само за booking на `/index.html`. |
 | 10 | feature/readable-services-and-openapi | 2026-11-30 | Слотовете и запазването са на стъпки. Всеки endpoint е в OpenAPI. |
 | 9 | feature/service-logs | 2026-11-30 | Логове за запазване, слотове, график и всяка заявка. |
 | 8 | feature/schedule-parallel-lookups | 2026-11-30 | Графикът взима етикетите от business и имената от CAS на два virtual thread-а. |
