@@ -238,19 +238,20 @@ public class ScheduleService {
     }
 
     private ScheduleItemResponse toItem(Appointment appointment, Catalog catalog) {
-        return new ScheduleItemResponse(
-                appointment.getId(),
-                appointment.getStartsAt(),
-                appointment.getEndsAt(),
-                appointment.getStatus(),
-                appointment.getPriceSnapshot(),
-                appointment.getClientNote(),
-                appointment.getServiceId(),
-                catalog.services().getOrDefault(appointment.getServiceId(), "Услуга"),
-                appointment.getStaffId(),
-                catalog.staff().getOrDefault(appointment.getStaffId(), "Служител"),
-                appointment.getClientUserId(),
-                catalog.clients().getOrDefault(appointment.getClientUserId(), "Клиент"));
+        return ScheduleItemResponse.builder()
+                .id(appointment.getId())
+                .startsAt(appointment.getStartsAt())
+                .endsAt(appointment.getEndsAt())
+                .status(appointment.getStatus())
+                .priceSnapshot(appointment.getPriceSnapshot())
+                .clientNote(appointment.getClientNote())
+                .serviceId(appointment.getServiceId())
+                .serviceName(catalog.services().getOrDefault(appointment.getServiceId(), "Услуга"))
+                .staffId(appointment.getStaffId())
+                .staffName(catalog.staff().getOrDefault(appointment.getStaffId(), "Служител"))
+                .clientUserId(appointment.getClientUserId())
+                .clientName(catalog.clients().getOrDefault(appointment.getClientUserId(), "Клиент"))
+                .build();
     }
 
     private static Map<Long, List<Appointment>> groupBySalon(List<Appointment> appointments) {

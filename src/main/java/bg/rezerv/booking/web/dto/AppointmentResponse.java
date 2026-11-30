@@ -4,7 +4,9 @@ import bg.rezerv.booking.domain.Appointment;
 import bg.rezerv.booking.domain.AppointmentStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
+import lombok.Builder;
 
+@Builder
 public record AppointmentResponse(
         Long id,
         Long salonId,
@@ -19,17 +21,18 @@ public record AppointmentResponse(
         Instant createdAt) {
 
     public static AppointmentResponse from(Appointment a) {
-        return new AppointmentResponse(
-                a.getId(),
-                a.getSalonId(),
-                a.getStaffId(),
-                a.getServiceId(),
-                a.getClientUserId(),
-                a.getStartsAt(),
-                a.getEndsAt(),
-                a.getStatus(),
-                a.getPriceSnapshot(),
-                a.getClientNote(),
-                a.getCreatedAt());
+        return builder()
+                .id(a.getId())
+                .salonId(a.getSalonId())
+                .staffId(a.getStaffId())
+                .serviceId(a.getServiceId())
+                .clientUserId(a.getClientUserId())
+                .startsAt(a.getStartsAt())
+                .endsAt(a.getEndsAt())
+                .status(a.getStatus())
+                .priceSnapshot(a.getPriceSnapshot())
+                .clientNote(a.getClientNote())
+                .createdAt(a.getCreatedAt())
+                .build();
     }
 }
