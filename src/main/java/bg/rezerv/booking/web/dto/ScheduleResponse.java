@@ -6,7 +6,15 @@ import java.time.Instant;
 import java.util.List;
 import lombok.Builder;
 
-public record ScheduleResponse(ScheduleView view, List<SalonScheduleResponse> salons) {
+public record ScheduleResponse(
+        ScheduleView view,
+        List<SalonScheduleResponse> salons,
+        List<SalonScheduleResponse> visits) {
+
+    /** График без отделен списък с посещения като клиент. */
+    public ScheduleResponse(ScheduleView view, List<SalonScheduleResponse> salons) {
+        this(view, salons, List.of());
+    }
 
     public enum ScheduleView {
         CLIENT,
@@ -36,6 +44,8 @@ public record ScheduleResponse(ScheduleView view, List<SalonScheduleResponse> sa
             Long staffId,
             String staffName,
             Long clientUserId,
-            String clientName) {
+            String clientName,
+            Integer myRating,
+            boolean canRate) {
     }
 }

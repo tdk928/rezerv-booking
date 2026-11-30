@@ -9,7 +9,10 @@ import bg.rezerv.booking.client.BusinessClient.ScheduleScope;
 import bg.rezerv.booking.client.BusinessClient.StaffScope;
 import bg.rezerv.booking.client.CasClient;
 import bg.rezerv.booking.domain.Appointment;
+import bg.rezerv.booking.domain.AppointmentStatus;
+import bg.rezerv.booking.domain.Review;
 import bg.rezerv.booking.repository.AppointmentRepository;
+import bg.rezerv.booking.repository.ReviewRepository;
 import bg.rezerv.booking.web.RequestContext;
 import bg.rezerv.booking.web.dto.ScheduleResponse;
 import bg.rezerv.booking.web.dto.ScheduleResponse.SalonScheduleResponse;
@@ -50,6 +53,7 @@ public class ScheduleService {
     private final BusinessClient businessClient;
     private final CasClient casClient;
     private final AppointmentRepository appointmentRepository;
+    private final ReviewRepository reviewRepository;
 
     /** График според първата подходяща роля: собственик, после служител, после клиент. */
     @Transactional(readOnly = true)
@@ -61,13 +65,15 @@ public class ScheduleService {
                 ctx.userId(), scope.ownedSalons().size(), scope.staffMemberships().size());
         Instant now = Instant.now();
         if (ctx.hasRole(ROLE_OWNER) && !scope.ownedSalons().isEmpty()) {
-            ScheduleResponse response = ownerSchedule(scope, now);
-            log.info("Owner schedule userId={} salons={}", ctx.userId(), response.salons().size());
+            ScheduleResponse response = withVisits(ownerSchedule(scope, ctx.userId(), now), ctx.userId(), now);
+            log.info("Owner schedule userId={} salons={} visits={}",
+                    ctx.userId(), response.salons().size(), response.visits().size());
             return response;
         }
         if (ctx.hasRole(ROLE_STAFF) && !scope.staffMemberships().isEmpty()) {
-            ScheduleResponse response = staffSchedule(scope, now);
-            log.info("Staff schedule userId={} salons={}", ctx.userId(), response.salons().size());
+            ScheduleResponse response = withVisits(staffSchedule(scope, ctx.userId(), now), ctx.userId(), now);
+            log.info("Staff schedule userId={} salons={} visits={}",
+                    ctx.userId(), response.salons().size(), response.visits().size());
             return response;
         }
         if (ctx.hasRole(ROLE_CLIENT)) {
@@ -78,11 +84,12 @@ public class ScheduleService {
         throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Нямате достъп до часове");
     }
 
-    private ScheduleResponse ownerSchedule(ScheduleScope scope, Instant now) {
+    private ScheduleResponse ownerSchedule(ScheduleScope scope, Long userId, Instant now) {
         List<Long> salonIds = scope.ownedSalons().stream().map(SalonScope::id).toList();
         List<Appointment> appointments = appointmentRepository.findBySalonIdInOrderByStartsAtAsc(salonIds);
         log.info("Owner appointments salons={} count={}", salonIds.size(), appointments.size());
         Catalog catalog = loadCatalog(appointments);
+        RateHints hints = rateHints(userId, appointments);
         Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
         List<SalonScheduleResponse> salons = new ArrayList<>();
         for (SalonScope salon : scope.ownedSalons()) {
@@ -93,16 +100,18 @@ public class ScheduleService {
                     salon.companyName(),
                     bySalon.getOrDefault(salon.id(), List.of()),
                     catalog,
-                    now));
+                    now,
+                    hints));
         }
         return new ScheduleResponse(ScheduleView.OWNER, salons);
     }
 
-    private ScheduleResponse staffSchedule(ScheduleScope scope, Instant now) {
+    private ScheduleResponse staffSchedule(ScheduleScope scope, Long userId, Instant now) {
         List<Long> staffIds = scope.staffMemberships().stream().map(StaffScope::staffId).distinct().toList();
         List<Appointment> appointments = appointmentRepository.findByStaffIdInOrderByStartsAtAsc(staffIds);
         log.info("Staff appointments staff={} count={}", staffIds.size(), appointments.size());
         Catalog catalog = loadCatalog(appointments);
+        RateHints hints = rateHints(userId, appointments);
         Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
         Map<Long, StaffScope> salonOrder = new LinkedHashMap<>();
         for (StaffScope membership : scope.staffMemberships()) {
@@ -117,18 +126,25 @@ public class ScheduleService {
                     null,
                     bySalon.getOrDefault(membership.salonId(), List.of()),
                     catalog,
-                    now));
+                    now,
+                    hints));
         }
         return new ScheduleResponse(ScheduleView.STAFF, salons);
     }
 
     private ScheduleResponse clientSchedule(Long userId, Instant now) {
+        return new ScheduleResponse(ScheduleView.CLIENT, clientSalons(userId, now));
+    }
+
+    /** Посещенията на човека като клиент, дори когато основният график е на служител. */
+    private List<SalonScheduleResponse> clientSalons(Long userId, Instant now) {
         List<Appointment> appointments = appointmentRepository.findByClientUserIdOrderByStartsAtDesc(userId);
         log.info("Client appointments userId={} count={}", userId, appointments.size());
         if (appointments.isEmpty()) {
-            return new ScheduleResponse(ScheduleView.CLIENT, List.of());
+            return List.of();
         }
         Catalog catalog = loadCatalog(appointments);
+        RateHints hints = rateHints(userId, appointments);
         Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
         List<Long> salonIds = new ArrayList<>(bySalon.keySet());
         salonIds.sort(Comparator.comparing(id -> salonName(id, catalog), String.CASE_INSENSITIVE_ORDER));
@@ -142,9 +158,14 @@ public class ScheduleService {
                     null,
                     bySalon.get(salonId),
                     catalog,
-                    now));
+                    now,
+                    hints));
         }
-        return new ScheduleResponse(ScheduleView.CLIENT, salons);
+        return salons;
+    }
+
+    private ScheduleResponse withVisits(ScheduleResponse work, Long userId, Instant now) {
+        return new ScheduleResponse(work.view(), work.salons(), clientSalons(userId, now));
     }
 
     /** Имената идват от business и CAS едновременно. Двете викания не зависят едно от друго. */
@@ -234,11 +255,12 @@ public class ScheduleService {
                                           String companyName,
                                           List<Appointment> appointments,
                                           Catalog catalog,
-                                          Instant now) {
+                                          Instant now,
+                                          RateHints hints) {
         List<ScheduleItemResponse> upcoming = new ArrayList<>();
         List<ScheduleItemResponse> past = new ArrayList<>();
         for (Appointment appointment : appointments) {
-            ScheduleItemResponse item = toItem(appointment, catalog);
+            ScheduleItemResponse item = toItem(appointment, catalog, hints);
             if (appointment.getEndsAt() != null && appointment.getEndsAt().isAfter(now)) {
                 upcoming.add(item);
             } else {
@@ -250,7 +272,13 @@ public class ScheduleService {
         return new SalonScheduleResponse(salonId, salonName, cityName, companyName, upcoming, past);
     }
 
-    private ScheduleItemResponse toItem(Appointment appointment, Catalog catalog) {
+    private ScheduleItemResponse toItem(Appointment appointment, Catalog catalog, RateHints hints) {
+        Integer myRating = hints.ratings().get(appointment.getId());
+        boolean ownVisit = hints.viewerId().equals(appointment.getClientUserId());
+        boolean canRate = ownVisit
+                && appointment.getStatus() == AppointmentStatus.COMPLETED
+                && myRating == null
+                && !colleague(appointment.getSalonId(), hints);
         return ScheduleItemResponse.builder()
                 .id(appointment.getId())
                 .startsAt(appointment.getStartsAt())
@@ -264,7 +292,33 @@ public class ScheduleService {
                 .staffName(catalog.staff().getOrDefault(appointment.getStaffId(), "Служител"))
                 .clientUserId(appointment.getClientUserId())
                 .clientName(catalog.clients().getOrDefault(appointment.getClientUserId(), "Клиент"))
+                .myRating(myRating)
+                .canRate(canRate)
                 .build();
+    }
+
+    private RateHints rateHints(Long viewerId, List<Appointment> appointments) {
+        return new RateHints(viewerId, ratingsOf(appointments), new HashMap<>());
+    }
+
+    private Map<Long, Integer> ratingsOf(List<Appointment> appointments) {
+        List<Long> ids = appointments.stream().map(Appointment::getId).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        log.info("Schedule reviews requested={}", ids.size());
+        Map<Long, Integer> ratings = new HashMap<>();
+        for (Review review : reviewRepository.findByAppointmentIdIn(ids)) {
+            ratings.put(review.getAppointmentId(), (int) review.getRating());
+        }
+        log.info("Schedule reviews loaded={}", ratings.size());
+        return ratings;
+    }
+
+    /** Колега се пита само за приключен собствен час без оценка, и се пази за салона. */
+    private boolean colleague(Long salonId, RateHints hints) {
+        return hints.colleagues().computeIfAbsent(salonId,
+                id -> businessClient.isColleague(id, hints.viewerId()));
     }
 
     private static Map<Long, List<Appointment>> groupBySalon(List<Appointment> appointments) {
@@ -281,6 +335,9 @@ public class ScheduleService {
             return "Обект";
         }
         return label.name();
+    }
+
+    private record RateHints(Long viewerId, Map<Long, Integer> ratings, Map<Long, Boolean> colleagues) {
     }
 
     private record Catalog(
