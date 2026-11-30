@@ -25,4 +25,8 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
                                       @Param("to") Instant to);
 
     List<Appointment> findByClientUserIdOrderByStartsAtDesc(Long clientUserId);
+
+    List<Appointment> findBySalonIdInOrderByStartsAtAsc(Collection<Long> salonIds);
+
+    List<Appointment> findByStaffIdInOrderByStartsAtAsc(Collection<Long> staffIds);
 }

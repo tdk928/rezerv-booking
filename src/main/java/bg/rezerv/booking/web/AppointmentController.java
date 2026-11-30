@@ -1,8 +1,10 @@
 package bg.rezerv.booking.web;
 
 import bg.rezerv.booking.service.AppointmentService;
+import bg.rezerv.booking.service.ScheduleService;
 import bg.rezerv.booking.web.dto.AppointmentResponse;
 import bg.rezerv.booking.web.dto.CreateAppointmentRequest;
+import bg.rezerv.booking.web.dto.ScheduleResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -18,9 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class AppointmentController {
 
     private final AppointmentService appointmentService;
+    private final ScheduleService scheduleService;
 
-    public AppointmentController(AppointmentService appointmentService) {
+    public AppointmentController(AppointmentService appointmentService, ScheduleService scheduleService) {
         this.appointmentService = appointmentService;
+        this.scheduleService = scheduleService;
+    }
+
+    @GetMapping("/schedule")
+    public ScheduleResponse schedule(HttpServletRequest request) {
+        return scheduleService.schedule(RequestContext.fromAttribute(request));
     }
 
     @PostMapping("/appointments")

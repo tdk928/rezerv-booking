@@ -54,6 +54,51 @@ public class BusinessClient {
         }
     }
 
+    public ScheduleScope fetchScheduleScope(Long userId) {
+        try {
+            ScheduleScope scope = restClient.get()
+                    .uri("/internal/schedule/scope?userId={userId}", userId)
+                    .retrieve()
+                    .body(ScheduleScope.class);
+            if (scope == null) {
+                throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                        "Няма данни от business");
+            }
+            return new ScheduleScope(
+                    scope.ownedSalons() == null ? List.of() : scope.ownedSalons(),
+                    scope.staffMemberships() == null ? List.of() : scope.staffMemberships());
+        } catch (RestClientResponseException ex) {
+            log.error("business schedule scope failed userId={}", userId, ex);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        } catch (RestClientException ex) {
+            log.error("business schedule scope failed userId={}", userId, ex);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        }
+    }
+
+    public ScheduleLabels fetchScheduleLabels(List<Long> salonIds, List<Long> serviceIds, List<Long> staffIds) {
+        try {
+            ScheduleLabels labels = restClient.post()
+                    .uri("/internal/schedule/labels")
+                    .body(new ScheduleLabelsRequest(salonIds, serviceIds, staffIds))
+                    .retrieve()
+                    .body(ScheduleLabels.class);
+            if (labels == null) {
+                return ScheduleLabels.empty();
+            }
+            return new ScheduleLabels(
+                    labels.salons() == null ? List.of() : labels.salons(),
+                    labels.services() == null ? List.of() : labels.services(),
+                    labels.staff() == null ? List.of() : labels.staff());
+        } catch (RestClientException ex) {
+            log.error("business schedule labels failed", ex);
+            throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY, "BUSINESS_UNAVAILABLE",
+                    "Неуспешна връзка с business");
+        }
+    }
+
     public SalonActor fetchActor(Long salonId, Long userId) {
         try {
             SalonActor actor = restClient.get()
@@ -108,5 +153,29 @@ public class BusinessClient {
     }
 
     public record SalonActor(Long salonId, Long userId, boolean owner, Long staffMemberId) {
+    }
+
+    public record ScheduleScope(List<SalonScope> ownedSalons, List<StaffScope> staffMemberships) {
+    }
+
+    public record SalonScope(Long id, String name, String cityName, String companyName) {
+    }
+
+    public record StaffScope(Long staffId, Long salonId, String salonName, String displayName) {
+    }
+
+    public record ScheduleLabels(List<SalonLabel> salons, List<NamedLabel> services, List<NamedLabel> staff) {
+        public static ScheduleLabels empty() {
+            return new ScheduleLabels(List.of(), List.of(), List.of());
+        }
+    }
+
+    public record SalonLabel(Long id, String name, String cityName) {
+    }
+
+    public record NamedLabel(Long id, String name) {
+    }
+
+    private record ScheduleLabelsRequest(List<Long> salonIds, List<Long> serviceIds, List<Long> staffIds) {
     }
 }
