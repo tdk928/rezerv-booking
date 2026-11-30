@@ -4,6 +4,7 @@ import bg.rezerv.booking.domain.AppointmentStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import lombok.Builder;
 
 public record ScheduleResponse(ScheduleView view, List<SalonScheduleResponse> salons) {
 
@@ -22,6 +23,7 @@ public record ScheduleResponse(ScheduleView view, List<SalonScheduleResponse> sa
             List<ScheduleItemResponse> past) {
     }
 
+    @Builder
     public record ScheduleItemResponse(
             Long id,
             Instant startsAt,

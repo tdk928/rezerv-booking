@@ -5,6 +5,7 @@
 
 | № | Branch | Дата | Обобщение |
 |---|--------|------|-----------|
+| 12 | feature/record-builders | 2026-11-30 | Големите response record-и се пълнят с `@Builder`. |
 | 11 | feature/separate-swagger-ui | 2026-11-30 | Swagger само за booking на `/index.html`. |
 | 10 | feature/readable-services-and-openapi | 2026-11-30 | Слотовете и запазването са на стъпки. Всеки endpoint е в OpenAPI. |
 | 9 | feature/service-logs | 2026-11-30 | Логове за запазване, слотове, график и всяка заявка. |
