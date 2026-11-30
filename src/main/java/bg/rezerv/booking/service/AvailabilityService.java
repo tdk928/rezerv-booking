@@ -24,10 +24,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Свободни слотове за публичната страница на салона. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AvailabilityService {
@@ -35,6 +38,7 @@ public class AvailabilityService {
     private final BusinessClient businessClient;
     private final AppointmentRepository appointmentRepository;
 
+    /** Слотове в хоризонта за резервация. Минали дни и дни след месец се отрязват. */
     @Transactional(readOnly = true)
     public List<DaySlotsResponse> listSlots(Long salonId, Long serviceId, LocalDate from, LocalDate to, Long staffId) {
         LocalDate today = LocalDate.now(BookingHorizon.ZONE);
@@ -48,6 +52,7 @@ public class AvailabilityService {
             rangeTo = horizonEnd;
         }
         if (rangeTo.isBefore(rangeFrom)) {
+            log.info("No slots salonId={} serviceId={}: range is outside the horizon", salonId, serviceId);
             return List.of();
         }
 
@@ -67,6 +72,7 @@ public class AvailabilityService {
                 .filter(s -> staffId == null || s.id().equals(staffId))
                 .toList();
         if (staffPool.isEmpty()) {
+            log.info("No slots salonId={} serviceId={}: no staff offers the service", salonId, serviceId);
             return List.of();
         }
 
@@ -137,6 +143,8 @@ public class AvailabilityService {
                                 .toList()));
             }
         }
+        int slotCount = days.stream().mapToInt(day -> day.slots().size()).sum();
+        log.info("Slots salonId={} serviceId={} days={} slots={}", salonId, serviceId, days.size(), slotCount);
         return days;
     }
 

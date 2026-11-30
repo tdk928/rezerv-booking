@@ -17,6 +17,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
+        if (ex.status().is5xxServerError()) {
+            log.error("Failed {} {}", ex.status().value(), ex.code());
+        } else {
+            log.warn("Rejected {} {}", ex.status().value(), ex.code());
+        }
         return build(ex.status(), ex.code(), ex.getMessage());
     }
 
@@ -27,6 +32,7 @@ public class GlobalExceptionHandler {
                 .sorted()
                 .reduce((a, b) -> a + "; " + b)
                 .orElse("Невалидни данни");
+        log.warn("Rejected 400 VALIDATION_ERROR");
         return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message);
     }
 
