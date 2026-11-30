@@ -5,6 +5,7 @@
 
 | № | Branch | Дата | Обобщение |
 |---|--------|------|-----------|
+| 8 | feature/schedule-parallel-lookups | 2026-11-30 | Графикът взима етикетите от business и имената от CAS на два virtual thread-а. |
 | 6 | feature/modern-junit-suite | 2026-11-30 | Interview примери за правилата и integration на запазване на час: ред в PostgreSQL, Redis lock, 409 при повторен слот, график по роля. |
 | 5 | feature/characterization-contracts | 2026-11-30 | HTTP characterization на слотове (4 слота, 07:00Z) и график (CLIENT празен, 401 без header). |
 | 4 | feature/appointment-schedule | 2026-11-30 | `GET /bookings/schedule`: предстоящи и минали часове за клиент (само неговите), служител (само неговите клиенти) и собственик (всички в обектите му, по обект). |

@@ -24,6 +24,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -146,7 +150,15 @@ public class ScheduleService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        ScheduleLabels labels = businessClient.fetchScheduleLabels(salonIds, serviceIds, staffIds);
+        ScheduleLabels labels;
+        List<CasClient.UserSummary> users;
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<ScheduleLabels> labelsFuture = executor.submit(
+                    () -> businessClient.fetchScheduleLabels(salonIds, serviceIds, staffIds));
+            Future<List<CasClient.UserSummary>> usersFuture = executor.submit(() -> casClient.lookupUsers(clientIds));
+            labels = await(labelsFuture);
+            users = await(usersFuture);
+        }
         Map<Long, SalonLabel> salons = new HashMap<>();
         for (SalonLabel salon : labels.salons()) {
             if (salon.id() != null) {
@@ -166,7 +178,7 @@ public class ScheduleService {
             }
         }
         Map<Long, String> clients = new HashMap<>();
-        for (CasClient.UserSummary user : casClient.lookupUsers(clientIds)) {
+        for (CasClient.UserSummary user : users) {
             if (user.id() == null) {
                 continue;
             }
@@ -177,6 +189,20 @@ public class ScheduleService {
             }
         }
         return new Catalog(salons, services, staff, clients);
+    }
+
+    private static <T> T await(Future<T> future) {
+        try {
+            return future.get();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Вътрешна грешка");
+        } catch (ExecutionException ex) {
+            if (ex.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Вътрешна грешка");
+        }
     }
 
     private SalonScheduleResponse toSalon(Long salonId,
