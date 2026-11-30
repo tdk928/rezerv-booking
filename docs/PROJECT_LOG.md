@@ -5,6 +5,7 @@
 
 | № | Branch | Дата | Обобщение |
 |---|--------|------|-----------|
+| 6 | feature/modern-junit-suite | 2026-11-30 | Interview примери: хоризонт, статус машина (`@EnumSource`) и 30-мин мрежа със зает интервал. |
 | 5 | feature/characterization-contracts | 2026-11-30 | HTTP characterization на слотове (4 слота, 07:00Z) и график (CLIENT празен, 401 без header). |
 | 4 | feature/appointment-schedule | 2026-11-30 | `GET /bookings/schedule`: предстоящи и минали часове за клиент (само неговите), служител (само неговите клиенти) и собственик (всички в обектите му, по обект). |
 | 3 | feature/booking-staff-selection | 2026-08-06 | Slots връщат свободни служители с имена; `POST /appointments` изисква точно един `staffId` и вече няма random assignment. |
