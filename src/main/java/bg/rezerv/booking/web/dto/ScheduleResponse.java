@@ -1,0 +1,39 @@
+package bg.rezerv.booking.web.dto;
+
+import bg.rezerv.booking.domain.AppointmentStatus;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+public record ScheduleResponse(ScheduleView view, List<SalonScheduleResponse> salons) {
+
+    public enum ScheduleView {
+        CLIENT,
+        STAFF,
+        OWNER
+    }
+
+    public record SalonScheduleResponse(
+            Long salonId,
+            String salonName,
+            String cityName,
+            String companyName,
+            List<ScheduleItemResponse> upcoming,
+            List<ScheduleItemResponse> past) {
+    }
+
+    public record ScheduleItemResponse(
+            Long id,
+            Instant startsAt,
+            Instant endsAt,
+            AppointmentStatus status,
+            BigDecimal priceSnapshot,
+            String clientNote,
+            Long serviceId,
+            String serviceName,
+            Long staffId,
+            String staffName,
+            Long clientUserId,
+            String clientName) {
+    }
+}

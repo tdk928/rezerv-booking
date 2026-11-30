@@ -20,6 +20,8 @@ spring:
 rezerv:
   business:
     base-url: ${BUSINESS_URI:http://localhost:8082}
+  cas:
+    base-url: ${CAS_URI:http://localhost:8081}
   timezone: Europe/Sofia
 
 server:

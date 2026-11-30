@@ -1,0 +1,246 @@
+package bg.rezerv.booking.service;
+
+import bg.rezerv.booking.client.BusinessClient;
+import bg.rezerv.booking.client.BusinessClient.NamedLabel;
+import bg.rezerv.booking.client.BusinessClient.SalonLabel;
+import bg.rezerv.booking.client.BusinessClient.SalonScope;
+import bg.rezerv.booking.client.BusinessClient.ScheduleLabels;
+import bg.rezerv.booking.client.BusinessClient.ScheduleScope;
+import bg.rezerv.booking.client.BusinessClient.StaffScope;
+import bg.rezerv.booking.client.CasClient;
+import bg.rezerv.booking.domain.Appointment;
+import bg.rezerv.booking.repository.AppointmentRepository;
+import bg.rezerv.booking.web.RequestContext;
+import bg.rezerv.booking.web.dto.ScheduleResponse;
+import bg.rezerv.booking.web.dto.ScheduleResponse.SalonScheduleResponse;
+import bg.rezerv.booking.web.dto.ScheduleResponse.ScheduleItemResponse;
+import bg.rezerv.booking.web.dto.ScheduleResponse.ScheduleView;
+import bg.rezerv.booking.web.error.ApiException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * График според ролята: клиент вижда само своите резервации, служител — само
+ * часовете на които е назначен, собственик — всички часове в неговите обекти.
+ */
+@Service
+public class ScheduleService {
+
+    private static final String ROLE_OWNER = "BUSINESS_OWNER";
+    private static final String ROLE_STAFF = "STAFF";
+    private static final String ROLE_CLIENT = "CLIENT";
+
+    private final BusinessClient businessClient;
+    private final CasClient casClient;
+    private final AppointmentRepository appointmentRepository;
+
+    public ScheduleService(BusinessClient businessClient,
+                           CasClient casClient,
+                           AppointmentRepository appointmentRepository) {
+        this.businessClient = businessClient;
+        this.casClient = casClient;
+        this.appointmentRepository = appointmentRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public ScheduleResponse schedule(RequestContext ctx) {
+        RequestContext.requireAuthenticated(ctx);
+        ScheduleScope scope = businessClient.fetchScheduleScope(ctx.userId());
+        Instant now = Instant.now();
+        if (ctx.hasRole(ROLE_OWNER) && !scope.ownedSalons().isEmpty()) {
+            return ownerSchedule(scope, now);
+        }
+        if (ctx.hasRole(ROLE_STAFF) && !scope.staffMemberships().isEmpty()) {
+            return staffSchedule(scope, now);
+        }
+        if (ctx.hasRole(ROLE_CLIENT)) {
+            return clientSchedule(ctx.userId(), now);
+        }
+        throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Нямате достъп до часове");
+    }
+
+    private ScheduleResponse ownerSchedule(ScheduleScope scope, Instant now) {
+        List<Long> salonIds = scope.ownedSalons().stream().map(SalonScope::id).toList();
+        List<Appointment> appointments = appointmentRepository.findBySalonIdInOrderByStartsAtAsc(salonIds);
+        Catalog catalog = loadCatalog(appointments);
+        Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
+        List<SalonScheduleResponse> salons = new ArrayList<>();
+        for (SalonScope salon : scope.ownedSalons()) {
+            salons.add(toSalon(
+                    salon.id(),
+                    salon.name(),
+                    salon.cityName(),
+                    salon.companyName(),
+                    bySalon.getOrDefault(salon.id(), List.of()),
+                    catalog,
+                    now));
+        }
+        return new ScheduleResponse(ScheduleView.OWNER, salons);
+    }
+
+    private ScheduleResponse staffSchedule(ScheduleScope scope, Instant now) {
+        List<Long> staffIds = scope.staffMemberships().stream().map(StaffScope::staffId).distinct().toList();
+        List<Appointment> appointments = appointmentRepository.findByStaffIdInOrderByStartsAtAsc(staffIds);
+        Catalog catalog = loadCatalog(appointments);
+        Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
+        Map<Long, StaffScope> salonOrder = new LinkedHashMap<>();
+        for (StaffScope membership : scope.staffMemberships()) {
+            salonOrder.putIfAbsent(membership.salonId(), membership);
+        }
+        List<SalonScheduleResponse> salons = new ArrayList<>();
+        for (StaffScope membership : salonOrder.values()) {
+            salons.add(toSalon(
+                    membership.salonId(),
+                    membership.salonName(),
+                    null,
+                    null,
+                    bySalon.getOrDefault(membership.salonId(), List.of()),
+                    catalog,
+                    now));
+        }
+        return new ScheduleResponse(ScheduleView.STAFF, salons);
+    }
+
+    private ScheduleResponse clientSchedule(Long userId, Instant now) {
+        List<Appointment> appointments = appointmentRepository.findByClientUserIdOrderByStartsAtDesc(userId);
+        if (appointments.isEmpty()) {
+            return new ScheduleResponse(ScheduleView.CLIENT, List.of());
+        }
+        Catalog catalog = loadCatalog(appointments);
+        Map<Long, List<Appointment>> bySalon = groupBySalon(appointments);
+        List<Long> salonIds = new ArrayList<>(bySalon.keySet());
+        salonIds.sort(Comparator.comparing(id -> salonName(id, catalog), String.CASE_INSENSITIVE_ORDER));
+        List<SalonScheduleResponse> salons = new ArrayList<>();
+        for (Long salonId : salonIds) {
+            SalonLabel label = catalog.salons().get(salonId);
+            salons.add(toSalon(
+                    salonId,
+                    label == null || label.name() == null ? "Обект" : label.name(),
+                    label == null ? "" : label.cityName(),
+                    null,
+                    bySalon.get(salonId),
+                    catalog,
+                    now));
+        }
+        return new ScheduleResponse(ScheduleView.CLIENT, salons);
+    }
+
+    private Catalog loadCatalog(List<Appointment> appointments) {
+        if (appointments.isEmpty()) {
+            return Catalog.empty();
+        }
+        List<Long> salonIds = appointments.stream().map(Appointment::getSalonId).distinct().toList();
+        List<Long> serviceIds = appointments.stream().map(Appointment::getServiceId).distinct().toList();
+        List<Long> staffIds = appointments.stream().map(Appointment::getStaffId).distinct().toList();
+        List<Long> clientIds = appointments.stream()
+                .map(Appointment::getClientUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        ScheduleLabels labels = businessClient.fetchScheduleLabels(salonIds, serviceIds, staffIds);
+        Map<Long, SalonLabel> salons = new HashMap<>();
+        for (SalonLabel salon : labels.salons()) {
+            if (salon.id() != null) {
+                salons.put(salon.id(), salon);
+            }
+        }
+        Map<Long, String> services = new HashMap<>();
+        for (NamedLabel service : labels.services()) {
+            if (service.id() != null && service.name() != null) {
+                services.put(service.id(), service.name());
+            }
+        }
+        Map<Long, String> staff = new HashMap<>();
+        for (NamedLabel member : labels.staff()) {
+            if (member.id() != null && member.name() != null) {
+                staff.put(member.id(), member.name());
+            }
+        }
+        Map<Long, String> clients = new HashMap<>();
+        for (CasClient.UserSummary user : casClient.lookupUsers(clientIds)) {
+            if (user.id() == null) {
+                continue;
+            }
+            String name = ((user.firstName() == null ? "" : user.firstName()) + " "
+                    + (user.lastName() == null ? "" : user.lastName())).trim();
+            if (!name.isEmpty()) {
+                clients.put(user.id(), name);
+            }
+        }
+        return new Catalog(salons, services, staff, clients);
+    }
+
+    private SalonScheduleResponse toSalon(Long salonId,
+                                          String salonName,
+                                          String cityName,
+                                          String companyName,
+                                          List<Appointment> appointments,
+                                          Catalog catalog,
+                                          Instant now) {
+        List<ScheduleItemResponse> upcoming = new ArrayList<>();
+        List<ScheduleItemResponse> past = new ArrayList<>();
+        for (Appointment appointment : appointments) {
+            ScheduleItemResponse item = toItem(appointment, catalog);
+            if (appointment.getEndsAt() != null && appointment.getEndsAt().isAfter(now)) {
+                upcoming.add(item);
+            } else {
+                past.add(item);
+            }
+        }
+        upcoming.sort(Comparator.comparing(ScheduleItemResponse::startsAt));
+        past.sort(Comparator.comparing(ScheduleItemResponse::startsAt).reversed());
+        return new SalonScheduleResponse(salonId, salonName, cityName, companyName, upcoming, past);
+    }
+
+    private ScheduleItemResponse toItem(Appointment appointment, Catalog catalog) {
+        return new ScheduleItemResponse(
+                appointment.getId(),
+                appointment.getStartsAt(),
+                appointment.getEndsAt(),
+                appointment.getStatus(),
+                appointment.getPriceSnapshot(),
+                appointment.getClientNote(),
+                appointment.getServiceId(),
+                catalog.services().getOrDefault(appointment.getServiceId(), "Услуга"),
+                appointment.getStaffId(),
+                catalog.staff().getOrDefault(appointment.getStaffId(), "Служител"),
+                appointment.getClientUserId(),
+                catalog.clients().getOrDefault(appointment.getClientUserId(), "Клиент"));
+    }
+
+    private static Map<Long, List<Appointment>> groupBySalon(List<Appointment> appointments) {
+        Map<Long, List<Appointment>> bySalon = new LinkedHashMap<>();
+        for (Appointment appointment : appointments) {
+            bySalon.computeIfAbsent(appointment.getSalonId(), id -> new ArrayList<>()).add(appointment);
+        }
+        return bySalon;
+    }
+
+    private static String salonName(Long salonId, Catalog catalog) {
+        SalonLabel label = catalog.salons().get(salonId);
+        if (label == null || label.name() == null || label.name().isBlank()) {
+            return "Обект";
+        }
+        return label.name();
+    }
+
+    private record Catalog(
+            Map<Long, SalonLabel> salons,
+            Map<Long, String> services,
+            Map<Long, String> staff,
+            Map<Long, String> clients) {
+
+        static Catalog empty() {
+            return new Catalog(Map.of(), Map.of(), Map.of(), Map.of());
+        }
+    }
+}
